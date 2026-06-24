@@ -5,12 +5,13 @@ import { getFirestore } from 'firebase/firestore';
 // Si despliegas en Firebase Hosting, esto se autodetectará de forma transparente.
 // En desarrollo local, puedes guardar tu configuración en un archivo llamado 'firebase-config.json' en la raíz pública.
 const firebaseConfigPlaceholder = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_AUTH_DOMAIN",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyBf7VKmoCmzSZSK-yMs19Yd00C184pujA8",
+  authDomain: "adivina-la-cancion-21595.firebaseapp.com",
+  databaseURL: "https://adivina-la-cancion-21595-default-rtdb.firebaseio.com",
+  projectId: "adivina-la-cancion-21595",
+  storageBucket: "adivina-la-cancion-21595.firebasestorage.app",
+  messagingSenderId: "847551203319",
+  appId: "1:847551203319:web:f79dae24c9d917fac950f2"
 };
 
 let app;
