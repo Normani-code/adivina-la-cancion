@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adivina la Canción - Jugador</title>
+  <link rel="stylesheet" href="/src/index.css">
+</head>
+<body>
+
+  <!-- Firebase Dynamic Setup UI -->
+  <div id="setup-overlay" class="setup-overlay" style="display: none;">
+    <div class="setup-card glass-panel">
+      <h2 class="grad-text">Configura tu Firebase</h2>
+      <p>
+        Para ejecutar el juego localmente, necesitas tu configuración de Firebase. 
+        Pega el objeto JSON de configuración de tu consola de Firebase (o el SDK snippet):
+      </p>
+      <textarea id="firebase-config-input" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "...",
+  "projectId": "...",
+  "storageBucket": "...",
+  "messagingSenderId": "...",
+  "appId": "..."
+}'></textarea>
+      <button id="save-config-btn" class="primary" style="width: 100%;">Guardar y Recargar</button>
+      <button id="bypass-config-btn" style="width: 100%; margin-top: 12px; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.15);">Probar en Modo Local (Sin Base de Datos) 🕹️</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <header>
+      <h1 class="grad-text">Adivina la Canción 🎵</h1>
+      <div id="player-profile" style="display: none; font-size: 14px; text-align: right;">
+        <div id="profile-name" style="font-weight: 600;"></div>
+        <div id="profile-score" class="glow-cyan" style="font-weight: 800; font-size: 16px;">0 pts</div>
+        <button id="player-leave-btn" class="secondary" style="padding: 4px 10px; font-size: 11px; margin-top: 6px; border-radius: 6px; background: linear-gradient(135deg, var(--neon-red) 0%, #d31027 100%); line-height: 1;">Salir de la Sala 🚪</button>
+      </div>
+    </header>
+
+    <main id="main-content" class="flex-1">
+      
+      <!-- 0. VIEW: ROLE SELECT -->
+      <section id="view-role-select" style="max-width: 800px; margin: 40px auto; width: 100%;">
+        <h2 style="text-align: center; margin-bottom: 30px; font-weight: 800; font-size: 24px; color: var(--text-main);">Elige tu rol para comenzar:</h2>
+        <div class="role-grid">
+          
+          <!-- Option 1: Host -->
+          <div class="role-card glass-panel" id="role-select-host-card">
+            <div class="role-icon neon-glow-cyan">🎙️</div>
+            <h3 class="role-title">Organizador / Host</h3>
+            <p class="role-desc">Crea una sala, carga las canciones, y dirige el juego proyectando el panel principal.</p>
+            <button id="role-select-host-btn" class="primary" style="margin-top: auto; width: 100%;">Crear Partida 🎙️</button>
+          </div>
+          
+          <!-- Option 2: Player -->
+          <div class="role-card glass-panel" id="role-select-player-card">
+            <div class="role-icon neon-glow-magenta">📱</div>
+            <h3 class="role-title">Jugador</h3>
+            <p class="role-desc">Ingresa el código de 4 letras de la sala para competir en tiempo real desde tu dispositivo.</p>
+            <button id="role-select-player-btn" class="secondary" style="margin-top: auto; width: 100%;">Unirse a Jugar 🚀</button>
+          </div>
+          
+        </div>
+      </section>
+
+      <!-- 1. VIEW: JOIN GAME -->
+      <section id="view-join" class="glass-panel" style="max-width: 480px; margin: 40px auto; width: 100%; display: none;">
+        <h2 style="margin-bottom: 20px; font-weight: 800; text-align: center;">Unirse a la Partida</h2>
+        
+        <div style="margin-bottom: 16px;">
+          <label style="display: block; margin-bottom: 6px; font-weight: 600; font-size: 14px; color: var(--text-muted);">CÓDIGO DE SALA</label>
+          <input type="text" id="join-code" placeholder="Ej. ABCD" maxlength="4" style="text-transform: uppercase; font-weight: 800; text-align: center; font-size: 24px; letter-spacing: 4px;">
+        </div>
+
+        <div style="margin-bottom: 24px;">
+          <label style="display: block; margin-bottom: 6px; font-weight: 600; font-size: 14px; color: var(--text-muted);">TU APODO (NICKNAME)</label>
+          <input type="text" id="join-name" placeholder="Ej. Juan Pérez" maxlength="15" style="text-align: center; font-weight: 600;">
+        </div>
+
+        <button id="join-btn" class="primary" style="width: 100%; padding: 16px;">¡Entrar a Jugar! 🚀</button>
+        <button id="join-back-btn" style="width: 100%; padding: 12px; margin-top: 12px; background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1); color: var(--text-muted);">⬅️ Volver</button>
+      </section>
+
+      <!-- 2. VIEW: LOBBY -->
+      <section id="view-lobby" style="display: none; max-width: 480px; margin: 40px auto; text-align: center;">
+        <div class="glass-panel">
+          <div style="font-size: 48px; margin-bottom: 12px;">🎉</div>
+          <h2 style="font-weight: 800; margin-bottom: 8px;">¡Listo, te has unido!</h2>
+          <p style="color: var(--text-muted); margin-bottom: 24px;">
+            Código de sala: <span id="lobby-code-display" class="glow-cyan" style="font-weight: 800; color: var(--text-main); font-size: 20px;">ABCD</span>
+          </p>
+          
+          <div class="alert-box info">
+            <span style="font-size: 20px;">⏳</span>
+            <div>Esperando a que el organizador inicie la partida...</div>
+          </div>
+
+          <div style="margin-top: 24px; text-align: left;">
+            <h3 style="font-size: 14px; font-weight: 600; color: var(--text-muted); margin-bottom: 10px; text-transform: uppercase;">Otros jugadores</h3>
+            <div id="lobby-players-list" style="display: flex; flex-wrap: wrap; gap: 8px;">
+              <!-- Dynamically populated players -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. VIEW: GAMEPLAY (ROUND) -->
+      <section id="view-game" style="display: none;">
+        <!-- Status Header -->
+        <div class="glass-panel" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; padding: 12px 20px;">
+          <div>
+            <div style="font-size: 12px; color: var(--text-muted); font-weight: 600;">RONDA</div>
+            <div id="game-round-display" style="font-size: 20px; font-weight: 800;">1 / 5</div>
+          </div>
+          <div id="turn-indicator" class="glass-panel" style="padding: 6px 16px; border-radius: 20px; border-color: rgba(255,255,255,0.1); margin: 0;">
+            <!-- Indicator of who is playing -->
+          </div>
+        </div>
+
+        <!-- The Word Board (Obfuscated Song Title) -->
+        <div id="game-board-container" class="glass-panel" style="margin-bottom: 20px; text-align: center;">
+          <div id="game-word-board" class="word-board"></div>
+        </div>
+
+        <!-- Keyboard and Timer area -->
+        <div class="glass-panel" style="padding: 20px; display: flex; flex-direction: column; gap: 20px;">
+          <!-- Timer and mini instruction -->
+          <div id="turn-action-banner" style="text-align: center;">
+            <div id="turn-timer-wrapper" style="display: none; align-items: center; justify-content: center; gap: 10px; margin-bottom: 10px;">
+              <span id="turn-timer-sec" class="glow-magenta" style="font-size: 32px; font-weight: 800; color: var(--neon-magenta);">20</span>
+              <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">segundos restantes</span>
+            </div>
+            <div id="turn-message" style="font-weight: 600; font-size: 16px;"></div>
+          </div>
+
+          <!-- On-screen Keyboard -->
+          <div id="keyboard" class="keyboard-container"></div>
+        </div>
+      </section>
+
+      <!-- 4. VIEW: QUIZ -->
+      <section id="view-quiz" style="display: none; max-width: 600px; margin: 0 auto; width: 100%;">
+        <div class="glass-panel" style="text-align: center; margin-bottom: 16px;">
+          <span style="font-size: 32px;">🤔</span>
+          <h2 style="font-weight: 800; margin-top: 10px; margin-bottom: 6px;">¿Quién envió esta canción?</h2>
+          <p id="quiz-song-title" class="glow-cyan" style="font-size: 20px; font-weight: 800; color: var(--neon-cyan);"></p>
+        </div>
+
+        <div class="glass-panel">
+          <!-- Quiz local timer -->
+          <div style="display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 20px;">
+            <span id="quiz-timer-sec" class="glow-magenta" style="font-size: 36px; font-weight: 800; color: var(--neon-magenta);">20</span>
+            <span style="font-weight: 600; color: var(--text-muted);">segundos para responder</span>
+          </div>
+
+          <!-- 5 Options buttons -->
+          <div id="quiz-options" class="quiz-options-container">
+            <!-- Dynamically populated -->
+          </div>
+
+          <div id="quiz-status-msg" style="text-align: center; font-weight: 600; color: var(--text-muted); margin-top: 10px;">
+            Elige una opción arriba...
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. VIEW: ROUND RANKING / REVEAL -->
+      <section id="view-ranking" style="display: none; max-width: 500px; margin: 0 auto; width: 100%;">
+        <div id="round-result-card" class="glass-panel" style="text-align: center; margin-bottom: 20px;">
+          <h2 id="result-title" style="font-weight: 800; font-size: 28px; margin-bottom: 8px;"></h2>
+          <p id="result-subtitle" style="color: var(--text-muted); font-size: 16px;"></p>
+          <div id="result-reveal-info" style="margin-top: 16px; font-size: 18px;"></div>
+        </div>
+
+        <div class="glass-panel">
+          <h3 style="font-weight: 800; margin-bottom: 16px; font-size: 18px; text-transform: uppercase; color: var(--text-muted);">Tabla de Posiciones</h3>
+          <div id="ranking-list" class="leaderboard-list">
+            <!-- Dynamically populated players ranking -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. VIEW: GAME OVER -->
+      <section id="view-game-over" style="display: none; max-width: 500px; margin: 0 auto; width: 100%; text-align: center;">
+        <div class="glass-panel" style="margin-bottom: 20px; padding: 40px 24px;">
+          <span style="font-size: 64px;">🏆</span>
+          <h2 class="grad-text" style="font-size: 36px; font-weight: 800; margin-top: 12px; margin-bottom: 8px;">¡Fin del Juego!</h2>
+          <p style="color: var(--text-muted);">Las rondas han terminado. Esta es la tabla final.</p>
+        </div>
+
+        <div class="glass-panel" style="margin-bottom: 24px;">
+          <div id="final-ranking-list" class="leaderboard-list">
+            <!-- Final leaderboard -->
+          </div>
+        </div>
+
+        <button id="home-btn" class="primary" style="width: 100%; padding: 16px;">Volver a Inicio</button>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Custom Confirmation Modal -->
+  <div id="confirm-modal" class="custom-confirm-overlay">
+    <div class="custom-confirm-card">
+      <h2 id="confirm-title" class="custom-confirm-title">Confirmar Acción</h2>
+      <p id="confirm-message" class="custom-confirm-message">¿Estás seguro de que deseas realizar esta acción?</p>
+      <div class="custom-confirm-buttons">
+        <button id="confirm-cancel-btn" style="background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1);">Cancelar</button>
+        <button id="confirm-ok-btn" class="secondary">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vite module scripts -->
+  <script type="module" src="/src/player.js"></script>
+</body>
+</html>

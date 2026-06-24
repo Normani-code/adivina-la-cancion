@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adivina la Canción - Organizador</title>
+  <link rel="stylesheet" href="/src/index.css">
+</head>
+<body>
+
+  <!-- Firebase Dynamic Setup UI -->
+  <div id="setup-overlay" class="setup-overlay" style="display: none;">
+    <div class="setup-card glass-panel">
+      <h2 class="grad-text">Configura tu Firebase (Host)</h2>
+      <p>
+        Para ejecutar el juego localmente, necesitas tu configuración de Firebase. 
+        Pega el objeto JSON de configuración de tu consola de Firebase (o el SDK snippet):
+      </p>
+      <textarea id="firebase-config-input" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "...",
+  "projectId": "...",
+  "storageBucket": "...",
+  "messagingSenderId": "...",
+  "appId": "..."
+}'></textarea>
+      <button id="save-config-btn" class="primary" style="width: 100%;">Guardar y Recargar</button>
+      <button id="bypass-config-btn" style="width: 100%; margin-top: 12px; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.15);">Probar en Modo Local (Sin Base de Datos) 🕹️</button>
+    </div>
+  </div>
+
+  <div class="container" style="max-width: 1400px;">
+    <header>
+      <h1 class="grad-text">PANEL DEL PRESENTADOR 🎙️</h1>
+      <div id="host-game-info" style="display: none; font-size: 14px; text-align: right;">
+        <div>Sala: <span id="header-code-display" class="glow-cyan" style="font-weight: 800;">----</span></div>
+        <div id="header-round-display">Ronda --/--</div>
+        <button id="host-end-game-btn" class="secondary" style="padding: 4px 10px; font-size: 11px; margin-top: 6px; border-radius: 6px; background: linear-gradient(135deg, var(--neon-red) 0%, #d31027 100%); line-height: 1;">Terminar Juego 🛑</button>
+      </div>
+    </header>
+
+    <main class="flex-1" style="display: flex; flex-direction: column;">
+
+      <!-- 1. VIEW: CREATE GAME & SONG UPLOAD -->
+      <section id="view-host-create" class="lobby-grid">
+        
+        <!-- Left: Upload panel -->
+        <div class="glass-panel" style="display: flex; flex-direction: column; gap: 20px;">
+          <h2 style="font-weight: 800;">1. Configurar Canciones de la Partida</h2>
+          
+          <!-- Mode Tabs -->
+          <div style="display: flex; gap: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 12px;">
+            <button id="tab-btn-single" class="active-tab" style="background: rgba(255,255,255,0.08); border-color: var(--neon-cyan);">Añadir Individual</button>
+            <button id="tab-btn-bulk">Carga Masiva (CSV / Copiar de Excel)</button>
+          </div>
+
+          <!-- TAB 1: Single Input Form -->
+          <div id="tab-content-single" style="display: flex; flex-direction: column; gap: 12px;">
+            <div>
+              <label style="display: block; margin-bottom: 4px; font-size: 12px; color: var(--text-muted); font-weight: 600;">¿Quién envió la canción?</label>
+              <input type="text" id="song-sender-input" placeholder="Ej. Juan Pérez">
+            </div>
+            <div>
+              <label style="display: block; margin-bottom: 4px; font-size: 12px; color: var(--text-muted); font-weight: 600;">Nombre de la canción</label>
+              <input type="text" id="song-title-input" placeholder="Ej. Bohemian Rhapsody">
+            </div>
+            <button id="add-song-btn" class="primary" style="align-self: flex-start;">Añadir a la lista ➕</button>
+          </div>
+
+          <!-- TAB 2: Bulk Input Area -->
+          <div id="tab-content-bulk" style="display: none; flex-direction: column; gap: 12px;">
+            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.4;">
+              Pega las canciones en líneas separadas. Utiliza una coma (,) o un tabulador para separar la persona que la envió del nombre de la canción.<br>
+              <strong>Formato:</strong> Nombre de persona, Nombre de canción
+            </p>
+            <textarea id="bulk-songs-textarea" class="song-list-textarea" placeholder="Juan Pérez, Bohemian Rhapsody&#10;María Gómez, Imagine&#10;Pedro Picapiedra, La Bamba"></textarea>
+            <button id="bulk-add-btn" class="primary" style="align-self: flex-start;">Importar y Combinar 📥</button>
+          </div>
+
+          <!-- Preset Loader Options -->
+          <div style="border-top: 1px solid rgba(255,255,255,0.05); padding-top: 16px;">
+            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600;">
+              <input type="checkbox" id="load-presets-checkbox" checked style="width: 18px; height: 18px; accent-color: var(--neon-cyan);">
+              <span>Cargar lista predeterminada de prueba (10 clásicos con remitentes inventados)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Right: Current Songs list & Create Button -->
+        <div class="glass-panel" style="display: flex; flex-direction: column; justify-content: space-between; gap: 20px;">
+          <div>
+            <h3 style="font-weight: 800; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+              <span>Lista de Canciones</span>
+              <span id="songs-count-badge" class="glow-cyan" style="font-size: 16px; color: var(--neon-cyan); background: rgba(0, 242, 254, 0.1); padding: 4px 10px; border-radius: 20px; font-weight: 800;">0 canciones</span>
+            </h3>
+            
+            <div id="loaded-songs-list" style="max-height: 320px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 10px; background: rgba(0,0,0,0.15);">
+              <div style="text-align: center; color: var(--text-muted); padding: 20px;">No hay canciones cargadas aún.</div>
+            </div>
+          </div>
+
+          <div>
+            <button id="create-room-btn" class="secondary" style="width: 100%; padding: 16px; font-size: 18px;">
+              Crear Sala y Obtener Código 🔑
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. VIEW: HOST LOBBY -->
+      <section id="view-host-lobby" style="display: none; text-align: center;">
+        <div class="lobby-grid">
+          
+          <!-- Left: Big Join instructions -->
+          <div class="glass-panel" style="display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 40px 20px; gap: 16px;">
+            <h2 style="font-size: 24px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 2px;">Únete a la partida ingresando a:</h2>
+            <h1 id="join-url-display" class="glow-cyan" style="font-size: 42px; font-weight: 800; color: var(--neon-cyan);">http://localhost:5173</h1>
+            
+            <div style="margin: 20px 0; border: 1px solid rgba(255,255,255,0.05); padding: 20px; border-radius: 16px; background: rgba(0,0,0,0.2);">
+              <div style="font-size: 14px; color: var(--text-muted); margin-bottom: 6px; font-weight: 600;">CÓDIGO DE SALA</div>
+              <div id="lobby-code-giant" class="glow-magenta" style="font-size: 96px; font-weight: 800; letter-spacing: 8px; color: var(--neon-magenta); line-height: 1;">----</div>
+            </div>
+            
+            <button id="start-game-btn" class="primary" style="padding: 18px 40px; font-size: 20px;" disabled>
+              Iniciar Partida (Esperando jugadores...) 🎮
+            </button>
+          </div>
+
+          <!-- Right: Players connected -->
+          <div class="glass-panel" style="display: flex; flex-direction: column; gap: 16px;">
+            <h3 style="font-weight: 800; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 10px; display: flex; justify-content: space-between;">
+              <span>Jugadores Conectados</span>
+              <span id="lobby-players-count" class="glow-cyan" style="color: var(--neon-cyan);">0</span>
+            </h3>
+            
+            <div id="host-lobby-players" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-height: 400px; overflow-y: auto;">
+              <!-- Connected players will show here as glass chips -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. VIEW: GAME BOARD PROJECTION -->
+      <section id="view-host-game" style="display: none; flex: 1;">
+        <div style="display: grid; grid-template-columns: 3fr 1fr; gap: 24px; height: 100%; align-items: stretch;">
+          
+          <!-- Left: Big Projection board -->
+          <div class="glass-panel" style="display: flex; flex-direction: column; justify-content: space-between; padding: 32px;">
+            
+            <!-- Turn & Round Indicators -->
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Adivina las Letras</span>
+                <h2 id="host-game-active-turn" class="glow-cyan" style="font-size: 28px; font-weight: 800; color: var(--neon-cyan); margin-top: 4px;">Turno de: ----</h2>
+              </div>
+              <div class="glass-panel" style="margin: 0; padding: 8px 20px; font-weight: 800; font-size: 20px; border-color: rgba(255,255,255,0.1);">
+                RONDA: <span id="host-game-round-text" style="color:var(--neon-magenta);">1 / 5</span>
+              </div>
+            </div>
+
+            <!-- Big Screen Word Board -->
+            <div style="flex: 1; display: flex; align-items: center; justify-content: center; min-height: 250px;">
+              <div id="host-word-board" class="word-board"></div>
+            </div>
+
+            <!-- Guessed Keyboard view (so viewers can see which letters are gone) -->
+            <div style="border-top: 1px solid rgba(255,255,255,0.05); padding-top: 24px;">
+              <div id="host-keyboard-preview" class="keyboard-container" style="opacity: 0.65; pointer-events: none;"></div>
+            </div>
+          </div>
+
+          <!-- Right: Sidebar with Timer, Leaderboard and host controls -->
+          <div style="display: flex; flex-direction: column; gap: 20px;">
+            
+            <!-- Timer card -->
+            <div class="glass-panel" style="text-align: center; padding: 24px;">
+              <h3 style="font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; margin-bottom: 12px;">Tiempo del Turno</h3>
+              
+              <!-- Circular Progress Timer -->
+              <div class="timer-container">
+                <svg class="timer-circle" id="host-timer-svg" viewBox="0 0 100 100">
+                  <circle class="bg-circle" cx="50" cy="50" r="45"></circle>
+                  <circle class="progress-circle" id="host-timer-bar" cx="50" cy="50" r="45" stroke-dasharray="283" stroke-dashoffset="0"></circle>
+                </svg>
+                <div class="timer-text" id="host-timer-text">20</div>
+              </div>
+
+              <!-- Host actions -->
+              <div style="display: flex; gap: 10px; justify-content: center; margin-top: 8px;">
+                <button id="skip-turn-btn" style="padding: 8px 14px; font-size: 13px;">Saltar Turno ⏩</button>
+                <button id="reveal-song-btn" class="secondary" style="padding: 8px 14px; font-size: 13px;">Revelar Todo 👁️</button>
+              </div>
+            </div>
+
+            <!-- Real-time Ranking -->
+            <div class="glass-panel" style="flex: 1; display: flex; flex-direction: column; gap: 12px;">
+              <h3 style="font-weight: 800; font-size: 16px; text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 8px;">
+                Ranking del Evento
+              </h3>
+              <div id="host-game-ranking-list" class="leaderboard-list" style="overflow-y: auto; max-height: 250px;">
+                <!-- Rankings -->
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- 4. VIEW: HOST QUIZ -->
+      <section id="view-host-quiz" style="display: none; flex: 1;">
+        <div style="display: grid; grid-template-columns: 3fr 1fr; gap: 24px; height: 100%;">
+          
+          <!-- Left: Quiz options projection -->
+          <div class="glass-panel" style="display: flex; flex-direction: column; justify-content: space-between; padding: 32px;">
+            <div style="text-align: center;">
+              <span class="glow-magenta" style="font-size: 14px; color: var(--neon-magenta); font-weight: 800; letter-spacing: 2px; text-transform: uppercase;">QUIZ DE LA RONDA</span>
+              <h1 style="font-size: 36px; font-weight: 800; margin-top: 10px; margin-bottom: 6px;">¿Esta es la canción favorita de quién?</h1>
+              <p id="host-quiz-song-title" class="glow-cyan" style="font-size: 28px; font-weight: 800; color: var(--neon-cyan);"></p>
+            </div>
+
+            <!-- The options displayed large -->
+            <div id="host-quiz-options" class="quiz-options-container" style="pointer-events: none; margin: 32px 0;">
+              <!-- Options -->
+            </div>
+
+            <div style="text-align: center; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 20px;">
+              <h3 id="host-quiz-submitted-count" style="font-size: 20px; font-weight: 600;">Respuestas recibidas: 0 / 0 jugadores</h3>
+            </div>
+          </div>
+
+          <!-- Right: Timer and Force end button -->
+          <div style="display: flex; flex-direction: column; gap: 20px;">
+            <div class="glass-panel" style="text-align: center; padding: 24px; display: flex; flex-direction: column; justify-content: center; align-items: center; flex: 1;">
+              <h3 style="font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; margin-bottom: 20px;">Tiempo del Quiz</h3>
+              
+              <div class="timer-container" style="width: 140px; height: 140px;">
+                <svg class="timer-circle" id="host-quiz-timer-svg" viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+                  <circle class="bg-circle" cx="50" cy="50" r="45"></circle>
+                  <circle class="progress-circle" id="host-quiz-timer-bar" cx="50" cy="50" r="45" stroke-dasharray="283" stroke-dashoffset="0"></circle>
+                </svg>
+                <div class="timer-text" id="host-quiz-timer-text" style="font-size: 40px;">20</div>
+              </div>
+
+              <button id="reveal-quiz-answer-btn" class="secondary" style="width: 100%; margin-top: 40px; padding: 16px;">
+                Revelar Respuesta Correcta 👁️
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. VIEW: HOST QUIZ REVEAL & ROUND OVERVIEW -->
+      <section id="view-host-quiz-reveal" style="display: none;">
+        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+          
+          <!-- Left: Big Reveal details -->
+          <div class="glass-panel" style="display: flex; flex-direction: column; justify-content: space-between; padding: 32px; gap: 20px;">
+            <div style="text-align: center;">
+              <h2 style="font-size: 16px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 2px;">LA RESPUESTA CORRECTA ERA:</h2>
+              
+              <div style="margin: 20px 0; padding: 30px; border-radius: 16px; background: rgba(0, 245, 160, 0.05); border: 2px solid var(--neon-green); display: inline-block; width: 100%;">
+                <h1 id="host-reveal-sender" class="glow-green" style="font-size: 52px; font-weight: 800; color: var(--neon-green);">${sender}</h1>
+                <p style="margin-top: 10px; font-size: 18px; color: var(--text-muted);">
+                  Canción: <strong id="host-reveal-song-title" class="glow-cyan" style="color:var(--text-main);"></strong>
+                </p>
+              </div>
+            </div>
+
+            <!-- List of correct vs wrong voters -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; flex: 1; min-height: 200px;">
+              <div class="glass-panel" style="background: rgba(0,245,160,0.02); border-color: rgba(0,245,160,0.1);">
+                <h3 style="color: var(--neon-green); font-weight: 800; font-size: 16px; margin-bottom: 12px; border-bottom: 1px solid rgba(0,245,160,0.1); padding-bottom: 6px;">¡ACERTARON! (+100 pts)</h3>
+                <div id="host-reveal-correct-list" style="display: flex; flex-direction: column; gap: 6px; font-size: 15px;">
+                  <!-- Correct players list -->
+                </div>
+              </div>
+              <div class="glass-panel" style="background: rgba(255,8,68,0.02); border-color: rgba(255,8,68,0.1);">
+                <h3 style="color: var(--neon-red); font-weight: 800; font-size: 16px; margin-bottom: 12px; border-bottom: 1px solid rgba(255,8,68,0.1); padding-bottom: 6px;">NO ACERTARON</h3>
+                <div id="host-reveal-wrong-list" style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--text-muted);">
+                  <!-- Wrong players list -->
+                </div>
+              </div>
+            </div>
+
+            <button id="next-round-btn" class="primary" style="width: 100%; padding: 16px; font-size: 18px;">
+              Siguiente Ronda ➡️
+            </button>
+          </div>
+
+          <!-- Right: Scoreboard -->
+          <div class="glass-panel" style="display: flex; flex-direction: column; gap: 16px;">
+            <h3 style="font-weight: 800; font-size: 16px; text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 8px;">
+              Tabla de Posiciones
+            </h3>
+            <div id="host-reveal-ranking" class="leaderboard-list" style="overflow-y: auto;">
+              <!-- Scoreboard -->
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- 6. VIEW: FINAL RANKING & PODIUM -->
+      <section id="view-host-game-over" style="display: none; text-align: center; flex: 1;">
+        <div class="glass-panel" style="margin-bottom: 24px; padding: 24px;">
+          <span style="font-size: 64px;">🏆</span>
+          <h1 class="grad-text" style="font-size: 48px; font-weight: 800; margin-top: 10px;">¡Gran Final del Juego!</h1>
+          <p style="color: var(--text-muted);">Clasificación final del concurso Adivinar Canciones</p>
+        </div>
+
+        <!-- 3D/2D Podium screen -->
+        <div id="podium" class="podium-container">
+          <!-- 2nd place -->
+          <div class="podium-place second">
+            <div class="podium-avatar">🥈</div>
+            <div class="podium-pedestal">
+              <div class="podium-num">2</div>
+              <div class="podium-name" id="podium-2-name">----</div>
+              <div class="podium-score" id="podium-2-score">-- pts</div>
+            </div>
+          </div>
+          
+          <!-- 1st place -->
+          <div class="podium-place first">
+            <span class="podium-crown">👑</span>
+            <div class="podium-avatar">🥇</div>
+            <div class="podium-pedestal">
+              <div class="podium-num">1</div>
+              <div class="podium-name" id="podium-1-name">----</div>
+              <div class="podium-score" id="podium-1-score">-- pts</div>
+            </div>
+          </div>
+
+          <!-- 3rd place -->
+          <div class="podium-place third">
+            <div class="podium-avatar">🥉</div>
+            <div class="podium-pedestal">
+              <div class="podium-num">3</div>
+              <div class="podium-name" id="podium-3-name">----</div>
+              <div class="podium-score" id="podium-3-score">-- pts</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lobby-grid" style="margin-top: 32px;">
+          <div class="glass-panel">
+            <h3 style="font-weight: 800; font-size: 18px; text-transform: uppercase; color: var(--text-muted); text-align: left; margin-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 8px;">
+              Clasificación Completa
+            </h3>
+            <div id="host-final-ranking-list" class="leaderboard-list">
+              <!-- Full rankings list -->
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; justify-content: center; gap: 16px;">
+            <button id="host-reset-btn" class="primary" style="padding: 20px; font-size: 18px;">
+              Crear Nueva Partida 🔄
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Custom Confirmation Modal -->
+  <div id="confirm-modal" class="custom-confirm-overlay">
+    <div class="custom-confirm-card">
+      <h2 id="confirm-title" class="custom-confirm-title">Confirmar Acción</h2>
+      <p id="confirm-message" class="custom-confirm-message">¿Estás seguro de que deseas realizar esta acción?</p>
+      <div class="custom-confirm-buttons">
+        <button id="confirm-cancel-btn" style="background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1);">Cancelar</button>
+        <button id="confirm-ok-btn" class="secondary">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vite module scripts -->
+  <script type="module" src="/src/host.js"></script>
+</body>
+</html>
